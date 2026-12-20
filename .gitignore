@@ -21,6 +21,7 @@ logs/
 sessions/
 live/*.beat
 live/*.etag
+lanes/tail.txt
 
 # --- large or personal runtime data ---
 browser/
