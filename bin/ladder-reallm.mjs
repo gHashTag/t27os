@@ -465,7 +465,10 @@ function acquireLadderNativeSlot() {
       reject(new Error('queue_overflow'))
     } else {
       ladderNativeQueue.push({
-        resolve: () => { ladderNativeInFlight++; resolve() },
+        // processLadderNativeQueue() already increments ladderNativeInFlight
+        // when it grants the slot; incrementing here too leaked one slot per
+        // queued request and wedged the queue at the cap (503 on 2026-12-20).
+        resolve,
         reject,
         startTime: Date.now(),
       })
@@ -480,7 +483,7 @@ function acquireLadderNativeSlot() {
 }
 
 function releaseLadderNativeSlot() {
-  ladderNativeInFlight--
+  ladderNativeInFlight = Math.max(0, ladderNativeInFlight - 1)
   processLadderNativeQueue()
 }
 
@@ -567,7 +570,7 @@ async function handleChat(req, res, rawBody) {
     if (inFlight >= CONCURRENCY) {
       stats.busySkips++
       log(`head busy (${inFlight}/${CONCURRENCY}); fallback`)
-      inFlight--
+      // No inFlight-- here: this request never took a slot.
       return forwardToFallback(req, res, rawBody, clientModel)
     }
 
@@ -626,7 +629,7 @@ async function handleChat(req, res, rawBody) {
 
     if (result.ok) {
       settled = true
-      inFlight--
+      inFlight = Math.max(0, inFlight - 1)
       b.fails = 0
       b.openUntil = 0
       if (bKey === 'nvidia') stats.nvidia200++
@@ -656,13 +659,13 @@ async function handleChat(req, res, rawBody) {
     } else {
       log(`head=${step.name} refused reason=${result.error || 'http_' + result.status} status=${result.status || 0} clientModel=${clientModel} model=${step.defaultModel} bytes=${rawBody.length} ${Date.now() - t0}ms; try next`)
     }
-    inFlight--
+    inFlight = Math.max(0, inFlight - 1)
   }
 
   // All providers refused -> fallback to ladder-buffer
   if (!settled) {
     stats.refused++
-    inFlight--
+    // No inFlight-- here: every attempt already released its slot above.
     log(`head=all refused; fallback to buffer clientModel=${clientModel}`)
     forwardToFallback(req, res, rawBody, clientModel)
   }
