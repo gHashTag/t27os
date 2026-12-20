@@ -1,0 +1,4 @@
+empty
+Bus device vid:pid       probe_type manufacturer serial       product
+001 003    0x0403:0x6014 ft232H     Digilent     210512180081 Digilent USB Device
+001 002    0x0403:0x6010 FTDI2232   Digilent     210203859289 Digilent Adept USB Device

@@ -1,0 +1,7 @@
+// probe
+module ProbeUse;
+use t27os::night_take::may_take;
+pub const PROBE : bool = true;
+test probe_calls_the_imported_law {
+    assert may_take(0, 0, 0) == true;
+}

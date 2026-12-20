@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+// T27OS Ladder proxy -- node plumbing for specs/t27os/ladder.t27.
+// Decisions (rung order, fail-closed, turn-sized) are the law's; this file
+// only walks. Listens on 127.0.0.1:3131 (loopback only, law 4).
+// Env: DSH_ZAI_POOL (comma keys), T27_DEEPSEEK_KEY (optional), port 3131.
+import http from "node:http";
+import https from "node:https";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const ZAI_URL = "https://api.z.ai/api/coding/paas/v4/chat/completions";
+const OLLAMA_URL = "http://127.0.0.1:11434/v1/chat/completions";
+const DS_URL = "https://api.deepseek.com/chat/completions";
+const ZAI_MODEL = "glm-4.5-flash";
+const OLLAMA_MODEL = "gemma4:31b-cloud";
+const DS_MODEL = "deepseek-chat";
+const PORT = 3131;
+
+let zaiPool = (process.env.DSH_ZAI_POOL || "").split(",").map((s) => s.trim()).filter(Boolean);
+try {
+  const cred = fs.readFileSync(path.join(os.homedir(), ".dsh/.credentials.yaml"), "utf8");
+  const m = cred.match(/DSH_ZAI_POOL: *([^\n]+)/);
+  if (m) zaiPool = m[1].split(",").map((s) => s.trim()).filter(Boolean);
+} catch {}
+
+function post(url, headers, bodyObj) {
+  return new Promise((resolve) => {
+    const data = JSON.stringify(bodyObj);
+    const mod = url.startsWith("https") ? https : http;
+    const req = mod.request(url, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) },
+    }, (r) => {
+      let b = "";
+      r.on("data", (c) => (b += c));
+      r.on("end", () => resolve({ status: r.statusCode, body: b }));
+    });
+    req.on("error", (e) => resolve({ status: 0, body: String(e) }));
+    req.setTimeout(90000, () => req.destroy(new Error("timeout")));
+    req.write(data);
+    req.end();
+  });
+}
+
+async function tryRung(rung, body) {
+  if (rung === 0) {
+    for (const k of zaiPool) {
+      const r = await post(ZAI_URL, { Authorization: "Bearer " + k },
+        { ...body, model: ZAI_MODEL, thinking: { type: "disabled" } });
+      if (r.status === 200) return r;
+    }
+    return { status: 429, body: '{"error":"zai pool exhausted"}' };
+  }
+  if (rung === 1) {
+    return post(OLLAMA_URL, {}, { ...body, model: OLLAMA_MODEL });
+  }
+  if (rung === 2) {
+    const k = process.env.T27_DEEPSEEK_KEY;
+    if (!k) return { status: 402, body: '{"error":"deepseek unfunded"}' };
+    return post(DS_URL, { Authorization: "Bearer " + k }, { ...body, model: DS_MODEL });
+  }
+  return { status: 503, body: '{"error":"ladder exhausted"}' };
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === "GET" && req.url === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ladder: "up", rungs: ["zai", "ollama", "deepseek"], keys: zaiPool.length }));
+    return;
+  }
+  if (req.method !== "POST" || !req.url.startsWith("/v1/chat/completions")) {
+    res.writeHead(404);
+    res.end('{"error":"post /v1/chat/completions"}');
+    return;
+  }
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", async () => {
+    let parsed;
+    try { parsed = JSON.parse(body); } catch { res.writeHead(400); res.end('{"error":"bad json"}'); return; }
+    let last = { status: 503, body: '{"error":"no rung attempted"}' };
+    for (let rung = 0; rung < 3; rung++) {
+      last = await tryRung(rung, parsed);
+      if (last.status === 200) break;
+    }
+    res.writeHead(last.status === 200 ? 200 : 503, { "Content-Type": "application/json" });
+    res.end(last.body);
+  });
+});
+server.listen(PORT, "127.0.0.1", () => console.log(`[ladder] listening on 127.0.0.1:${PORT}, zai keys: ${zaiPool.length}`));

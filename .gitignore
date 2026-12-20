@@ -1,0 +1,40 @@
+# --- secrets / credentials: NEVER commit ---
+keys/
+admin-token
+*.key
+*.pub
+*.receiptkey
+*.pem
+*.p12
+*.env
+.env
+.env.*
+secrets*
+
+# --- runtime logs, sockets, ephemeral state ---
+*.log
+*.log.gz
+*.sock
+.DS_Store
+heartbeats/
+logs/
+sessions/
+live/*.beat
+live/*.etag
+
+# --- large or personal runtime data ---
+browser/
+park/
+updates/
+backups/
+cards/*.png
+
+# --- compiled binaries (artifacts, not source) ---
+bin/t27b
+bin/t27c
+bin/tri
+bin/ladder-native
+bin/ladder-native.prev-*
+bin/cancel_bin
+bin/preflight_bin
+t27os-pty

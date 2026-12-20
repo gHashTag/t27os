@@ -1,0 +1,261 @@
+#!/usr/bin/env node
+// Ladder head rung: RealLM (swift15-xxs) in front of the T27 Ladder.
+//
+// ladder-native walks nvidia -> zai -> openrouter -> ollama and takes its rung
+// table from the compiled spec; a new provider cannot be added without a
+// rebuild. This head proxy adds the owner's RealLM access
+// (https://reallm.reactotron.ru/v1, model swift15-xxs) as the first rung
+// without touching the binary or the rollback chain:
+//
+//   client :3133 -> [this head: RealLM first]
+//                     |-- 200: stream the answer back
+//                     +-- refuse/error/timeout: forward the same request
+//                         untouched to ladder-buffer :3134 -> ladder-native :3131
+//
+// Loopback only. The key lives in the macOS Keychain (service ai.t27.os,
+// account reallm; env REALLM_KEY_ACCOUNT overrides the account) and is never
+// written to a file or logged. A small circuit breaker stops paying the
+// RealLM timeout on every request after consecutive refusals.
+import http from 'node:http'
+import https from 'node:https'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+const LISTEN_HOST = '127.0.0.1'
+const LISTEN_PORT = Number(process.env.REALLM_HEAD_PORT || 3133)
+const FALLBACK_HOST = '127.0.0.1'
+const FALLBACK_PORT = Number(process.env.REALLM_FALLBACK_PORT || 3134)
+const REALLM_HOST = '127.0.0.1'
+const REALLM_URL = 'http://127.0.0.1:4000/v1/chat/completions'
+const REALLM_MODEL = 'swift15-xxs'
+const KEY_SERVICE = 'ai.t27.os'
+const KEY_ACCOUNT = process.env.REALLM_KEY_ACCOUNT || 'reallm'
+const MAX_REQ_BYTES = 8 * 1024 * 1024
+const CONCURRENCY = Number(process.env.REALLM_CONCURRENCY || 4)
+const STREAM_BASE_MS = Number(process.env.REALLM_HEADER_BASE_MS || 15000)
+const STREAM_PER_BYTE_MS = Number(process.env.REALLM_HEADER_PER_BYTE_MS || 0.35)
+const STREAM_CAP_MS = Number(process.env.REALLM_HEADER_CAP_MS || 240000)
+const JSON_HEADER_MS = Number(process.env.REALLM_JSON_TIMEOUT_MS || 240000)
+const BREAKER_FAILS = Number(process.env.REALLM_BREAKER_FAILS || 2)
+const BREAKER_COOLDOWN_MS = Number(process.env.REALLM_BREAKER_COOLDOWN_MS || 60000)
+const FALLBACK_TIMEOUT_MS = Number(process.env.FALLBACK_TIMEOUT_MS || 3600000)
+const LOG = join(homedir(), '.t27os', 'ladder-reallm.log')
+
+const stats = {
+  accepted: 0, reallm200: 0, reallmRefused: 0, fallbacks: 0,
+  breakerSkips: 0, busySkips: 0, startedAt: Date.now(),
+}
+let inFlight = 0
+let breakerFails = 0
+let breakerOpenUntil = 0
+let keyCache = { value: null, at: 0 }
+
+function log(line) {
+  try { appendFileSync(LOG, `${new Date().toISOString()} ${line}\n`) } catch { /* never break a request */ }
+}
+
+function readKey(force = false) {
+  const now = Date.now()
+  if (!force && keyCache.value && now - keyCache.at < 60000) return keyCache.value
+  try {
+    const out = execFileSync('/usr/bin/security',
+      ['find-generic-password', '-s', KEY_SERVICE, '-a', KEY_ACCOUNT, '-w'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const v = out.trim()
+    keyCache = { value: v || null, at: now }
+  } catch {
+    keyCache = { value: null, at: now }
+  }
+  return keyCache.value
+}
+
+const fallbackAgent = new http.Agent({ keepAlive: true, maxSockets: 64, maxFreeSockets: 16 })
+
+function forwardToFallback(req, res, body) {
+  stats.fallbacks++
+  const headers = { ...req.headers, host: `${FALLBACK_HOST}:${FALLBACK_PORT}` }
+  if (body && body.length) headers['content-length'] = String(body.length)
+  const up = http.request({
+    host: FALLBACK_HOST, port: FALLBACK_PORT, path: req.url, method: req.method,
+    headers, agent: fallbackAgent,
+  }, (upRes) => {
+    if (!res.headersSent) res.writeHead(upRes.statusCode || 502, upRes.headers)
+    upRes.pipe(res)
+    upRes.on('error', () => res.destroy())
+  })
+  up.setTimeout(FALLBACK_TIMEOUT_MS, () => up.destroy(new Error('fallback timeout')))
+  up.on('error', (e) => {
+    const msg = (e && (e.code || e.message)) || 'unknown'
+    log(`fallback error ${msg}`)
+    if (!res.headersSent) {
+      const payload = Buffer.from(JSON.stringify({
+        error: { message: `ladder head fallback unreachable: ${msg}`, type: 'upstream_error' },
+      }))
+      res.writeHead(502, { 'content-type': 'application/json', 'content-length': String(payload.length) })
+      res.end(payload)
+    } else {
+      res.destroy()
+    }
+  })
+  res.on('close', () => { if (!res.writableEnded) up.destroy() })
+  if (body && body.length) up.write(body)
+  up.end()
+}
+
+function handleChat(req, res, rawBody) {
+  let parsed = null
+  try { parsed = JSON.parse(rawBody.toString('utf8')) } catch { /* let the ladder answer bad JSON */ }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return forwardToFallback(req, res, rawBody)
+  }
+
+  const now = Date.now()
+  if (now < breakerOpenUntil) {
+    stats.breakerSkips++
+    log(`breaker open (${Math.ceil((breakerOpenUntil - now) / 1000)}s left); fallback`)
+    return forwardToFallback(req, res, rawBody)
+  }
+  if (inFlight >= CONCURRENCY) {
+    stats.busySkips++
+    log(`reallm busy (${inFlight}/${CONCURRENCY}); fallback`)
+    return forwardToFallback(req, res, rawBody)
+  }
+  const key = readKey()
+  if (!key) {
+    log('no reallm key in keychain; fallback')
+    return forwardToFallback(req, res, rawBody)
+  }
+
+  const wantsStream = !!parsed.stream
+  parsed.model = REALLM_MODEL
+  const payload = Buffer.from(JSON.stringify(parsed))
+  const t0 = Date.now()
+  let settled = false
+  inFlight++
+
+  const fail = (reason, status) => {
+    if (settled) return
+    settled = true
+    inFlight--
+    stats.reallmRefused++
+    breakerFails++
+    if (breakerFails >= BREAKER_FAILS) {
+      breakerOpenUntil = Date.now() + BREAKER_COOLDOWN_MS
+      breakerFails = 0
+      log(`breaker opened for ${BREAKER_COOLDOWN_MS}ms`)
+    }
+    log(`head=reallm refused reason=${reason} status=${status || 0} bytes=${rawBody.length} ${Date.now() - t0}ms; fallback`)
+    forwardToFallback(req, res, rawBody)
+  }
+
+  // RealLM handles real DSH requests (measured 2026-12-19: a 193 KiB body
+  // needed more than 50 s before the first stream byte, while a tiny prompt
+  // answered in ~1.5 s). Scale the header deadline with the request size:
+  // ~15 s base plus 0.35 s per KiB, capped at 240 s.
+  const headerTimeout = wantsStream
+    ? Math.min(STREAM_CAP_MS, Math.round(STREAM_BASE_MS + rawBody.length * STREAM_PER_BYTE_MS))
+    : JSON_HEADER_MS
+  const up = http.request(REALLM_URL, {
+    method: 'POST',
+    headers: {
+      'authorization': `Bearer ${key}`,
+      'content-type': 'application/json',
+      'content-length': String(payload.length),
+      'accept': req.headers['accept'] || (wantsStream ? 'text/event-stream' : 'application/json'),
+      'accept-encoding': 'identity',
+      // OpenTrace consumes this header (never forwarded upstream); it names
+      // the agent in the trace UI. All traffic on this head comes from DSH.
+      'x-trace-agent': 'DSH',
+    },
+  }, (upRes) => {
+    clearTimeout(timer)
+    const status = upRes.statusCode || 0
+    if (status !== 200) {
+      let detail = ''
+      upRes.setEncoding('utf8')
+      upRes.on('data', (c) => { if (detail.length < 300) detail += c })
+      upRes.on('end', () => fail(`http_${status}`, status))
+      upRes.on('error', () => fail(`http_${status}`, status))
+      return
+    }
+    if (settled) { upRes.destroy(); return }
+    settled = true
+    inFlight--
+    stats.reallm200++
+    breakerFails = 0
+    breakerOpenUntil = 0
+    const out = { ...upRes.headers }
+    delete out['transfer-encoding']
+    delete out['connection']
+    delete out['content-length']
+    delete out['keep-alive']
+    const ttfb = Date.now() - t0
+    res.writeHead(200, out)
+    upRes.pipe(res)
+    upRes.on('end', () => log(`head=reallm status=200 stream=${wantsStream} bytes=${rawBody.length} ttfb=${ttfb}ms total=${Date.now() - t0}ms`))
+    upRes.on('error', () => { log(`head=reallm stream error after 200 bytes=${rawBody.length} ${Date.now() - t0}ms`); res.destroy() })
+  })
+
+  const timer = setTimeout(() => { up.destroy(new Error('header_timeout')) }, headerTimeout)
+  up.on('error', (e) => {
+    clearTimeout(timer)
+    if (!settled) fail(`error_${(e && (e.code || e.message)) || 'unknown'}`)
+  })
+  up.on('close', () => clearTimeout(timer))
+  res.on('close', () => { if (!res.writableEnded) up.destroy() })
+  up.end(payload)
+}
+
+const server = http.createServer((req, res) => {
+  stats.accepted++
+  const url = req.url || '/'
+
+  if (url === '/health' || url === '/healthz') {
+    const present = !!readKey()
+    const body = JSON.stringify({
+      ok: true, service: 'ladder-reallm-head',
+      listening: `${LISTEN_HOST}:${LISTEN_PORT}`,
+      head: 'reallm', model: REALLM_MODEL, endpoint: `https://${REALLM_HOST}/v1`,
+      fallback: `${FALLBACK_HOST}:${FALLBACK_PORT}`,
+      keyRef: `${KEY_SERVICE}/${KEY_ACCOUNT}`, keyPresent: present,
+      concurrency: CONCURRENCY, inFlight,
+      breaker: { fails: breakerFails, openUntil: breakerOpenUntil || null, cooldownMs: BREAKER_COOLDOWN_MS },
+      stats, uptimeMs: Date.now() - stats.startedAt,
+    })
+    res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)) })
+    res.end(body)
+    return
+  }
+
+  const chunks = []
+  let size = 0
+  let tooBig = false
+  req.on('data', (c) => {
+    if (tooBig) return
+    size += c.length
+    if (size > MAX_REQ_BYTES) { tooBig = true; chunks.length = 0; return }
+    chunks.push(c)
+  })
+  req.on('error', () => {})
+  req.on('end', () => {
+    if (tooBig) {
+      const payload = Buffer.from(JSON.stringify({ error: { message: `request body over ${MAX_REQ_BYTES} bytes`, type: 'request_too_large' } }))
+      res.writeHead(413, { 'content-type': 'application/json', 'content-length': String(payload.length) })
+      res.end(payload)
+      return
+    }
+    const body = Buffer.concat(chunks)
+    if (req.method === 'POST' && url.split('?')[0] === '/v1/chat/completions') {
+      handleChat(req, res, body)
+    } else {
+      forwardToFallback(req, res, body)
+    }
+  })
+})
+
+server.listen(LISTEN_PORT, LISTEN_HOST, () => {
+  log(`listening on ${LISTEN_HOST}:${LISTEN_PORT} -> reallm ${REALLM_HOST} (${REALLM_MODEL}), fallback ${FALLBACK_HOST}:${FALLBACK_PORT}`)
+  console.log(`[ladder-reallm] listening on ${LISTEN_HOST}:${LISTEN_PORT}, fallback ${FALLBACK_HOST}:${FALLBACK_PORT}`)
+})

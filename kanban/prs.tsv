@@ -1,0 +1,60 @@
+pr	14412	open	0	none	chore(deps)(deps): bump chrono from 0.4.45 to 0.4.46		
+pr	14411	open	0	none	chore(deps)(deps): bump hyper-util from 0.1.21 to 0.1.22		
+pr	14410	open	0	fail	chore(deps)(deps): bump serde_json from 1.0.154 to 1.0.157		
+pr	14409	open	0	fail	chore(deps)(deps): bump hyper from 1.13.0 to 1.13.1		
+pr	14408	open	0	fail	chore(deps)(deps): bump walkdir from 2.5.1 to 3.0.0		
+pr	14397	merged/8	14396	fail	ci-gates and merge-verdict skills: record the 2026-12-09 CI-triage and merge-mechanics lessons		
+pr	14390	open	0	fail	feat(igla): consent pipeline specs (consent, PII scrub, golden filter) - see #14361		
+pr	14389	merged/8	14358	fail	fix(t27b): refresh stale NodeKind tables after event-grammar port		
+pr	14386	open	0	pass	t27b lane M2: trace_shape spec and host wiring (Refs #8951)		
+pr	14385	open	0	fail	docs(agents): link t27-ecsm-core for HUD state ECSM		
+pr	14383	open	0	fail	port(dsh-management): JSON-RPC frame, dispatch, status, session, patch and restart gates as .t27 specs (Closes #14377)		
+pr	14382	open	0	fail	docs(cursor): COURSE HELPER black matte glass HARD LOCK		
+pr	14374	merged/9	0	fail	Add 6 TVF seals for t27v specs (master-built t27c, @splat fixed)		
+pr	14370	merged/10	14364	fail	t27os: unified native platform and hardware bootstrap gate spec		
+pr	14369	merged/10	0	fail	t27c: drop the parenthesized repeat count on array-literal @splat init (refs #14271)		
+pr	14367	merged/11	14368	fail	fix(goldring): repair cap_test.t27 foreign syntax		
+pr	14366	merged/11	14365	fail	tri dev: the minimal fleet collector as an executable t27 spec		
+pr	14360	merged/12	14359	fail	ci(issue-gate): run the linked-issue gate on pull_request events		
+pr	14357	merged/13	0	fail	ONEOFF_GROWTH: M5 glue waiver (2 entries, FILES=2)		
+pr	14356	merged/12	14355	fail	fix(vf_guard): restore the two tri tool spec host rows (modreach, scratch)		
+pr	14354	open	14351	fail	ECSM S2+M1 evidence chain: S2 interpreter, M1 chimera port E1–E8, debts, gate registry 119		
+pr	14353	closed/99	14351	fail	ECSM S2+M1 evidence chain: S2 interpreter, M1 chimera port E1–E8, debts, gate registry 119		
+pr	14352	merged/13	14350	fail	gate: owner-approved foreign exception for generated ecsm_parsing_verified.rs (S2.4 A1 artifact)		
+pr	14349	closed/99	0	fail	gate: owner-approved foreign exception for generated ecsm_parsing_verified.rs (S2.4 A1)		
+pr	14348	merged/13	0	fail	t27v: TVF wasm card spec, gate registration and evidence refresh (Refs #14271)		
+pr	14347	open	0	pass	Port bootstrap/src/check_calls.rs law to .t27 spec + generated Rust twin (see #8951)		
+pr	14344	open	0	fail	M5: events bound-semantics -- decide() compares measured vs within bound		
+pr	14343	open	14342	fail	ladder_serve: REQ_CAP 512 KiB -> 4177920, arena onto main frame		
+pr	14341	open	0	pass	ECSM: option B — nested mod + .t27 conformance fixtures (no new .rs)		
+pr	14340	merged/15	14339	fail	gen-wasm: scalar fn bodies to .wat		
+pr	14337	merged/16	14338	fail	t27c: event grammar -- events block, rule validation, __EVENTS__ emission		
+pr	14336	merged/16	14338	fail	t27c: gen-logic -- a spec's fn bodies as an ES module runtime judge		
+pr	14335	open	0	fail	kv_cache: first ECSM as a .t27 spec (kv_control), full-path evidence		
+pr	14334	open	14333	fail	policy: pin the 54 sweep-touched corpus specs as own-language exceptions		
+pr	14332	open	14254	fail	Live Translator T1-T7: audio capture, stt, translate, tts, kernel slot, petal		
+pr	14331	merged/9	0	fail	chore(ci)(deps): bump ossf/scorecard-action from 2.4.1 to 2.6.0		
+pr	14330	merged/9	0	fail	chore(ci)(deps): bump peter-evans/create-pull-request from 7 to 8		
+pr	14329	merged/9	0	fail	chore(ci)(deps): bump actions/attest-sbom from 1 to 4		
+pr	14325	merged/9	0	fail	chore(deps)(deps): bump clap from 4.6.9 to 4.6.10		
+pr	14324	merged/9	0	fail	chore(deps)(deps): bump anyhow from 1.0.104 to 1.0.105		
+pr	14323	merged/9	0	fail	chore(deps)(deps): bump walkdir from 2.5.0 to 2.5.1		
+pr	14322	merged/9	0	fail	chore(deps)(deps): bump hyper from 1.12.0 to 1.13.0		
+pr	14321	merged/16	0	fail	t27v: TVF V0 five specs parse-clean and green (see #14271)		
+pr	14320	open	0	fail	vf_guard: classify 5 T27 OS profile/key-fleet/PTY host specs as GL_HOST		
+pr	14319	open	0	fail	bootstrap: add string type alongside str in is_primitive_type lowering		
+pr	14318	open	14268	pass	golden batch: idempotent teammate lifecycle contract + the three cooperate variants (Closes #14268)		
+pr	14316	open	0	fail	vf_guard: register native Mesh host adapter (traceable prerequisite)		
+pr	14315	closed/99	0	fail	vf_guard: register the native Mesh host adapter		
+pr	14284	open	14268	pass	policy(vf): register teammate lifecycle contract in the write-gate table		
+pr	14281	merged/21	0	fail	t27os: per-release discipline checklist and milestone closure (#14227)		
+pr	14279	closed/99	0	fail	t27os: secret boundary spec and clean-scan evidence (#14225)		
+pr	14278	closed/99	0	fail	t27os ladder: pin five failure modes and their replies (#14224)		
+pr	14266	closed/99	14223	fail	t27os: the promotion evidence ledger schema (#14223)		
+pr	14265	open	14260	fail	specs(mesh): GOD MESH work record, useful work, proof of compute, health, resources		
+pr	14264	closed/99	14218	fail	t27os: the rollback entry joins the release checklist (#14222)		
+pr	14263	merged/22	14262	fail	docs(blog): render shootout chart bars and labels (Closes #14262)		
+pr	14261	closed/99	14218	fail	t27os: the promotion gate table blocks a bad promotion (#14221)		
+pr	14259	merged/21	14220	fail	t27os: the promotion manifest beside SHA256SUMS (#14220)		
+pr	14249	merged/23	14248	fail	t27os ladder: a silent probe moves the rung's start to the next model		
+pr	14247	merged/9	0	fail	T27V V0 runtime evidence: procedural reel + regression + T27L + M1-M3 adapter plan		

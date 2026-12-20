@@ -1,0 +1,23 @@
+queen tick host=Gaia-MacBook-Air cap=3 running=0 slots=0
+SKIP|12479|no boundary
+SKIP|12478|no boundary
+SKIP|12476|no boundary
+SKIP|12470|no boundary
+SKIP|12456|full
+SKIP|12296|no boundary
+SKIP|12277|no boundary
+SKIP|12263|full
+SKIP|12248|full
+SKIP|12217|full
+SKIP|12216|full
+SKIP|12215|full
+SKIP|12214|full
+SKIP|12213|full
+SKIP|12212|full
+SKIP|12210|full
+SKIP|12203|full
+SKIP|12201|full
+SKIP|12179|full
+SKIP|12171|full
+SKIP|11600|full
+SKIP|11419|full

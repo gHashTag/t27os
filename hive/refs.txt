@@ -1,0 +1,12 @@
+e9d3807fa782b5ff61ada69702676badb9ec8bc4	refs/heads/claude/evolve-lane-11026-playras-MacBook-Pro
+3989b60de65bd6a58e0f8778e8dba706b6f537c0	refs/heads/claude/evolve-lane-11032-playras-MacBook-Pro
+91b7def311e4481c95ed2e030f4cfcd50c6af5c8	refs/heads/claude/evolve-lane-11033-playras-MacBook-Pro
+962eac3cf65e18d7d18586f0d306edd3c28c48ec	refs/heads/claude/evolve-lane-11034-playras-MacBook-Pro
+61870a5165d513e5a13703eb5078acbe26ada388	refs/heads/claude/evolve-lane-11035-playras-MacBook-Pro
+b2a8e48c4fc53309d164b4a94d66da20b40ab052	refs/heads/claude/evolve-lane-11335-playras-MacBook-Pro
+29d9f0a704ff068e58bec41ac116854d2a1cc7a7	refs/heads/claude/evolve-lane-9010-playras-MacBook-Pro
+72ddaf7ac7248f731545e892fbbe09d3c6bf3b5f	refs/heads/claude/evolve-lane-9024-playras-MacBook-Pro
+0f6d83e91b8135b4a15582d2391fc9af376e4856	refs/tags/t27os-latest
+5981f19a0d0b5f912ea71d52d88c01d8c04006f5	refs/tags/t27os-v0.1.0
+0f6d83e91b8135b4a15582d2391fc9af376e4856	refs/tags/t27os-v0.1.1-b4457
+431fdd3c7d8f4dc7feac60956a9378b52a217a6e	refs/tags/t27os-v0.1.2-b4505

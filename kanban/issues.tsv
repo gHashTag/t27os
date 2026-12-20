@@ -1,0 +1,60 @@
+issue	14445	open	t27_bot: the DSH Telegram bot on the Mac (card-first: service law + launchd card)		specs/crons/mac-t27-bot.t27,specs/t27mcp/t27_bot.t27,specs/t27mcp/service.t27,specs/crons/,specs/t27mcp/t27_bot.t27,specs/t27mcp/t27_bot.t27	
+issue	14440	open	t27c: ECSM machine grammar at module level + browser door backend	roadmap,epic	specs/particle_lifecycle.ecsm.t27,specs/particle_lifecycle.ecsm.t27	
+issue	14439	open	TASK: DESIGN-MD: DESIGN.md рядом с vf_brand		specs/t27f/DESIGN.md,specs/t27f/DESIGN.md,specs/t27f/,specs/t27f/DESIGN.md,specs/t27f/vf_brand.t27,specs/t27f/DESIGN.md	
+issue	14438	open	TASK: GUARD-HOOK: подключить hook к render/diff		specs/t27f/vf_guard.t27,specs/t27f/vf_guard.t27,specs/t27f/vf_guard.t27	
+issue	14437	open	TASK: GUARD-TIERS: Floor/Reflex/Finish в vf_guard		specs/t27f/vf_guard.t27,specs/t27f/vf_guard.t27,specs/t27f/vf_tokens.t27,specs/t27f/vf_guard.t27,specs/t27f/vf_guard.t27	
+issue	14436	open	TASK: STRESS-STORIES: длинные подписи/пустые списки		specs/t27f/vf_storybook.t27,specs/t27f/vf_storybook.t27,specs/t27f/vf_tokens.t27,specs/t27f/vf_storybook.t27,specs/t27f/vf_storybook.t27	
+issue	14435	open	TASK: VF-MAX-NODES: расширить лимит	spec	specs/t27f/ui_targets.t27,specs/t27f/ui_targets.t27,specs/t27f/visual_factory_contract.t27,specs/t27f/ui_targets.t27,specs/t27f/vf_diff.t27,specs/t27f/ui_targets.t27	
+issue	14434	open	TASK: DIFF-REGRESS: visual regression на vf_diff		specs/t27os/vf_diff_main.t27,specs/t27f/vf_diff.t27,specs/t27os/vf_diff_main.t27	
+issue	14433	open	TASK: SHOT-PNG: VfGraph→PPM→PNG		specs/t27os/vf_story_main.t27,specs/t27f/frame_render.t27,specs/t27f/frame_render.t27,specs/t27os/vf_story_main.t27	
+issue	14432	open	TASK: T27B-O-UI: .o for UI		specs/t27f/ui_kit.t27,specs/t27f/ui_kit.t27,specs/t27f/ui_kit.t27	
+issue	14430	open	EPIC: T27OS_UI_KIT_REBUILD_V1	epic	specs/t27f/ui_kit.t27,specs/t27f/vf_storybook.t27,specs/t27f/vf_diff.t27,specs/t27f/vf_guard.t27,specs/t27f/frame_render.t27,specs/t27f/visual_factory_contract.t27	
+issue	14415	open	Oracle cluster: expected 'X' after field (13 specs)		specs/agents/dsh-session-recovery-verify.t27,specs/agents/dsh-session-recovery-verify.t27,specs/enrichment/audio_overview.t27,specs/sacred/sacred_governance.t27,specs/sacred/sacred_identity.t27,specs/storage/migrate.t27	
+issue	14414	open	Oracle cluster: the following test command terminated with signal ABRT: (54 specs)		specs/fpga/bpsk.t27,specs/fpga/bpsk.t27,specs/fpga/testbench/assembler_tb.t27,specs/fpga/testbench/bridge_tb.t27,specs/fpga/testbench/clock_domain_tb.t27,specs/fpga/testbench/formal_tb.t27	
+issue	14413	open	Oracle cluster: use of undeclared identifier 'X' (120 specs)		specs/account/auth.t27,specs/account/auth.t27,specs/account/repo.t27,specs/api/c_api_contract.t27,specs/api/sdk_contract.t27,specs/ar/composition.t27	
+issue	14407	open	t27f: M0 storybook integration index for kit components (Refs #14158)		specs/t27f/vf_storybook.t27,specs/t27f/ui_kit.t27	
+issue	14406	open	t27os: M0 visual regression pipeline over story PNGs (Refs #14158)		specs/t27f/vf_diff.t27,specs/t27f/vf_regress.t27,specs/t27os/sb_vr_main.t27	
+issue	14405	open	t27os: M0 screenshot pipeline story->PNG under runs/m0_v1 (Refs #14158)		specs/t27os/vf_story_main.t27,specs/t27os/sb_render_main.t27	
+issue	14404	open	t27f: M0 kit_container story + screenshot artifact (Refs #14158)		specs/t27f/ui_kit.t27,specs/t27f/stories/container.t27,specs/t27f/vf_storybook.t27	
+issue	14403	open	t27f: M0 kit_text story + screenshot artifact (Refs #14158)		specs/t27f/ui_kit.t27,specs/t27f/stories/text.t27,specs/t27f/vf_storybook.t27	
+issue	14402	open	t27f: M0 kit_badge story + screenshot artifact (Refs #14158)		specs/t27f/ui_kit.t27,specs/t27f/vf_storybook.t27	
+issue	14401	open	t27f: M0 kit_card story + screenshot artifact (Refs #14158)		specs/t27f/ui_kit.t27,specs/t27f/vf_storybook.t27	
+issue	14400	open	t27f: M0 kit_button story + screenshot artifact (Refs #14158)		specs/t27f/ui_kit.t27,specs/t27f/vf_storybook.t27	
+issue	14399	open	t27f: M0 theme contract light/dark swap proof (Refs #14158)		specs/t27f/vf_theme.t27,specs/t27f/theme_contract.t27	
+issue	14398	open	t27f: M0 design tokens provenance sheet (Refs #14158)		specs/t27f/vf_tokens.t27,specs/t27f/uikit_design_tokens.t27	
+issue	14395	open	duplicate-bodies red on master head c35c9df2: 14 new duplicate-body classes arrived between afc094de and c35c9df2 (ledger never grew)		specs/std/mem.t27,specs/fpga/synth_spec_pipeline.t27	
+issue	14394	open	spec-guards red on master: committed gen_text.rs copy is stale (regeneration adds the generated tests, drops the NOT-LOWERED banner)		specs/compiler/gen_text.t27,specs/policy/l2_generation.t27,specs/compiler/gen_text.t27,specs/compiler/gen_text.t27,specs/compiler/gen_text.t27	
+issue	14393	open	emit-bitexact: 76 pre-existing master specs charged as newly not generating (ledger drift, gate never runs on master)		specs/t27f/vf_guard.t27,specs/tri/t27b/ast_walk.t27,specs/tri/t27b/verilog_plan.t27,specs/agents/,specs/system/,specs/diagnostics/	
+issue	14388	open	T27R Reels V0.3.1: I4 type consolidation - three type sizes, one font family		specs/t27f/vf_guard.t27	
+issue	14384	open	SIGBUS in vf_write_gate: fixed array passed to slice without all three slices bounded		specs/policy/vf_write_gate.t27,specs/t27f/vf_guard.t27,specs/policy/vf_write_gate.t27	
+issue	14381	open	31 orphan seals report NOT COMPUTED: their spec_path is absent from the tree (28 dangling, 3 phantom) - classification only			
+issue	14379	open	vf-diff CI red on master for 6 consecutive runs: apt 404 for qemu-user/ubuntu-virt 10.2.1+ds-1ubuntu3.3			
+issue	14378	open	secret-scan "scan" job red on master: check_devhome_paths.py grep exits 2 on the CI runner, never names files			
+issue	14377	open	Port DSH management MCP core to .t27 specs		specs/port/dsh-management/,specs/port/dsh-management/src/,specs/port/dsh-management/src/,specs/port/dsh-management	
+issue	14376	open	T27R Reels V0.3.1: land I3 type-spacing remap + templates/ prefix in vf_guard		specs/t27f/vf_guard.t27,specs/t27f/vf_guard.t27,specs/t27f/vf_guard.t27	
+issue	14373	open	Oracle cluster: the following test command terminated with signal ABRT: (52 specs)		specs/fpga/bpsk.t27,specs/fpga/bpsk.t27,specs/fpga/testbench/assembler_tb.t27,specs/fpga/testbench/bridge_tb.t27,specs/fpga/testbench/clock_domain_tb.t27,specs/fpga/testbench/formal_tb.t27	
+issue	14372	open	Oracle cluster: use of undeclared identifier 'X' (113 specs)		specs/account/auth.t27,specs/account/auth.t27,specs/account/repo.t27,specs/api/c_api_contract.t27,specs/api/sdk_contract.t27,specs/ar/composition.t27	
+issue	14371	open	Oracle cluster: @splat must have a known result type (247 specs)		specs/analog/accept_sar.t27,specs/analog/accept_sar.t27,specs/analog/board/sar_cmp_qi_unit.t27,specs/analog/board/sar_cmp_qi_unit_probe_ax7203.t27,specs/analog/linear.t27,specs/analog/linear_zoh.t27	
+issue	14361	open	igla: consent pipeline specs (default yes, opt-out, PII scrub, golden filter)	phi-loop in-progress	specs/igla/,specs/igla/consent.t27,specs/igla/pii_scrub.t27,specs/igla/golden_filter.t27,specs/igla/	
+issue	14346	open	Inherited master reds: 7 checks fail on master head d9b48e5e (every open PR inherits them)			
+issue	14333	open	policy: pin the 54 corpus specs the lowerer sweep touched as own-language exceptions	P0		
+issue	14328	open	Oracle cluster: expected type 'X', found 'X' (16 specs)		specs/acceleration/competitor_research.t27,specs/acceleration/competitor_research.t27,specs/acceleration/coverage_hundred.t27,specs/compiler/verbatim_char_literal.t27,specs/fpga/testbench.t27,specs/fpga/testbench/linker_tb.t27	
+issue	14327	open	Oracle cluster: array literal requires address-of operator (&) to coerce to slice type (33 specs)		specs/claw/suggest.t27,specs/claw/suggest.t27,specs/claw/text.t27,specs/fpga/testbench/vcd_conformance_compare_tb.t27,specs/fpga/vcd_conformance_compare.t27,specs/igla/coder/arch.t27	
+issue	14326	open	Oracle cluster: the following test command terminated with signal ABRT: (45 specs)		specs/fpga/bpsk.t27,specs/fpga/bpsk.t27,specs/fpga/testbench/assembler_tb.t27,specs/fpga/testbench/bridge_tb.t27,specs/fpga/testbench/clock_domain_tb.t27,specs/fpga/testbench/formal_tb.t27	
+issue	14283	open	ladder.t27 law 6 (THINKING OFF) is refused by z.ai for the GLM head: the head rung cannot serve a thinking-off request	spec	specs/t27os/ladder.t27,specs/t27os/ladder_speed.t27,specs/t27os/ladder_serve.t27,specs/system/model-ladder.t27,specs/queen/api_fleet.t27,specs/t27os/ladder.t27	
+issue	14282	open	Order restore: the SSOT layer of the system layer (session continuity, fact index, release law, credential references)	spec,area/specs	specs/system/session-continuity.t27,specs/system/language-boundary.t27,specs/system/release-gates.t27,specs/system/credentials.t27,specs/system/providers.t27,specs/system/model-ladder.t27	
+issue	14280	open	t27os: the GitHub device flow on the wire (signin.t27)		specs/t27os/signin.t27,specs/t27os/signin.t27,specs/t27os/signin.t27,specs/t27os/signin.t27	
+issue	14273	open	TVF sync: measured A/V alignment at the known audio marker			
+issue	14270	open	TVF real encode: 5 s 320x180 30 fps lossless+PCM clip.tvf via native writer			
+issue	14260	open	GOD MESH specs + TRI credit scheme		specs/mesh/,specs/mesh/,specs/verified/payout.t27,specs/network/mvp.t27,specs/trinet/mint_authority.t27,specs/mesh/god_mesh_	
+issue	14258	open	T27 OS Live Translator T8: GPT behind Confirm in the conference (conference.t27)	P1	specs/t27os/conference.t27,specs/t27os/queen.t27,specs/t27os/glass_window.t27,specs/t27os/provider_router.t27,specs/t27os/keys.t27,specs/t27os/conference.t27	
+issue	14257	open	T27 OS Live Translator T7: subtitle screen under an existing petal (translator_petal.t27)	P1	specs/t27os/translator_petal.t27,specs/t27os/glass_window.t27,specs/t27os/glass_window.t27,specs/t27os/live_data.t27,specs/t27os/hot_reload.t27,specs/t27os/translator_petal.t27	
+issue	14256	open	T27 OS Live Translator T6: speech output queue and barge-in (tts.t27)	P1	specs/t27os/tts.t27,specs/t27os/tts.t27,specs/automation/owner_voice_reel.t27,specs/t27os/tts.t27,specs/automation/owner_voice_reel.t27,specs/t27os/tts.t27	
+issue	14255	open	T27 OS Live Translator T5: streaming translation merge (translate.t27)	P1	specs/t27os/translate.t27,specs/t27os/translate.t27,specs/t27os/provider_router.t27,specs/t27os/router_stream.t27,specs/t27os/translate.t27,specs/t27os/provider_router.t27	
+issue	14254	open	T27 OS Live Translator T4: streaming speech recognition decisions (stt.t27)	P1	specs/t27os/stt.t27,specs/t27os/stt.t27,specs/t27os/router_stream.t27,specs/t27os/provider_router.t27,specs/t27os/keys.t27,specs/t27os/stt.t27	
+issue	14244	open	Oracle cluster: the following test command terminated with signal ABRT: (47 specs)		specs/fpga/bpsk.t27,specs/fpga/bpsk.t27,specs/fpga/testbench/assembler_tb.t27,specs/fpga/testbench/bridge_tb.t27,specs/fpga/testbench/clock_domain_tb.t27,specs/fpga/testbench/formal_tb.t27	
+issue	14243	open	Oracle cluster: use of undeclared identifier 'X' (109 specs)		specs/account/auth.t27,specs/account/auth.t27,specs/account/repo.t27,specs/api/c_api_contract.t27,specs/api/sdk_contract.t27,specs/ar/composition.t27	
+issue	14242	open	Oracle cluster: @splat must have a known result type (420 specs)		specs/analog/accept_sar.t27,specs/analog/accept_sar.t27,specs/analog/board/sar_cmp_qi_unit.t27,specs/analog/board/sar_cmp_qi_unit_probe_ax7203.t27,specs/analog/linear.t27,specs/analog/linear_zoh.t27	
+issue	14234	open	t27os ladder resilience V2: bounded recovery, durable attempts and safe external outcomes		specs/t27os/ladder.t27,specs/t27os/ladder_serve.t27,specs/t27os/ladder_resilience.t27,specs/t27os/ladder_faults.t27	
+issue	14206	open	P3: Review dead code and TODOs	debt,audit,P3	specs/tri/t27b/middle_end.t27	
+issue	14205	open	P3: Add release checklist automation	ci,area/infra,P3	specs/ci/release_checklist.t27	
