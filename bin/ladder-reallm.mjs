@@ -66,6 +66,10 @@ const FALLBACK_TIMEOUT_MS = Number(process.env.FALLBACK_TIMEOUT_MS || 3600000)
 // Exponential backoff for 429 retries (matches opencode-free.patch.yml policy).
 const RETRY_BASE_MS = Number(process.env.RETRY_BASE_MS || 2000)
 const RETRY_CAP_MS = Number(process.env.RETRY_CAP_MS || 30000)
+// Retry-After advertised on local 503 responses (seconds): a client that
+// honours it backs off before retrying a saturated queue instead of burning
+// its retries in a few seconds (owner 2026-12-20).
+const RETRY_AFTER_503_SEC = Math.max(1, Math.round(Number(process.env.REALLM_503_RETRY_AFTER_SEC || 5)))
 const LOG = join(homedir(), '.t27os', 'ladder-reallm.log')
 
 // Response cache (DSH cache layer before RealLM).
@@ -207,7 +211,7 @@ async function forwardToFallback(req, res, body, clientModel) {
         const payload = Buffer.from(JSON.stringify({
           error: { message: `ladder head queue unavailable`, type: 'queue_unavailable' },
         }))
-        res.writeHead(503, { 'content-type': 'application/json', 'content-length': String(payload.length) })
+        res.writeHead(503, { 'content-type': 'application/json', 'content-length': String(payload.length), 'retry-after': String(RETRY_AFTER_503_SEC) })
         res.end(payload)
       }
       return
@@ -292,7 +296,7 @@ async function forwardToFallback(req, res, body, clientModel) {
     const payload = Buffer.from(JSON.stringify({
       error: { message: `ladder head fallback queue overflow after ${maxRetries} retries`, type: 'queue_overflow' },
     }))
-    res.writeHead(503, { 'content-type': 'application/json', 'content-length': String(payload.length) })
+    res.writeHead(503, { 'content-type': 'application/json', 'content-length': String(payload.length), 'retry-after': String(RETRY_AFTER_503_SEC) })
     res.end(payload)
   }
 }
