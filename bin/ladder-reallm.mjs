@@ -5,10 +5,10 @@
 // -> RealLM (reactotron). Only when all refuse does the untouched request fall
 // back to ladder-buffer :3134 -> ladder-native :3131.
 //
-// RealLM calls pass through OpenTrace on :4000 (traced). NVIDIA and Zen are
-// called directly (OpenTrace npm binary cannot strip route prefixes, so
-// routing through it doubles the path). All calls are logged here with
-// provider name and X-Trace-Agent.
+// RealLM, NVIDIA and Zen are all called directly. Until 2026-12-22 RealLM
+// went through OpenTrace on :4000; now OpenTrace sits IN FRONT of the head
+// (agents -> :4000 -> :3133), so a rung calling back into :4000 would loop.
+// All calls are logged here with provider name and X-Trace-Agent.
 //
 // Loopback only. Keys live in the macOS Keychain (service ai.t27.os, accounts
 // nvidia / reallm; env NVIDIA_KEY_ACCOUNT / REALLM_KEY_ACCOUNT override) and
@@ -32,17 +32,16 @@ const LISTEN_PORT = Number(process.env.REALLM_HEAD_PORT || 3133)
 const FALLBACK_HOST = '127.0.0.1'
 const FALLBACK_PORT = Number(process.env.REALLM_FALLBACK_PORT || 3134)
 
-// Provider chain. NVIDIA and Zen are called directly: the OpenTrace proxy
-// routes /v1/nvidia and /v1/zen return 404 (measured 2026-12-20, config.toml
-// route prefixes are not applied by the released binary). Visibility in the
-// dashboard (:8080) comes from sendTraceEvent rows written by this head for
-// every attempt and every fallback outcome, with the client's x-trace-agent.
-// RealLM goes through the proxy :4000 (bare /v1 -> reallm.reactotron.ru) as
-// before; if the proxy is down that rung is skipped and the chain falls
-// through to the buffer (:3134 -> :3131).
+// Provider chain. All three rungs are called directly from this head: the
+// released OpenTrace binary does not apply config route prefixes (measured
+// 2026-12-20), and since 2026-12-22 the proxy's upstream IS this head, so a
+// rung must never point back at :4000 (infinite loop). Visibility: full
+// request/response capture by the front proxy (:4000 -> ~/.trace/trace.db)
+// plus sendTraceEvent rows written by this head for every attempt and every
+// fallback outcome, with the client's x-trace-agent.
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
 const ZEN_URL = 'https://opencode.ai/zen/v1/chat/completions'
-const REALLM_URL = 'http://127.0.0.1:4000/v1/chat/completions'
+const REALLM_URL = 'https://reallm.reactotron.ru/v1/chat/completions'
 const REALLM_MODEL = 'swift15-xxs'
 const KEY_SERVICE = 'ai.t27.os'
 const KEY_ACCOUNT_NVIDIA = process.env.NVIDIA_KEY_ACCOUNT || 'nvidia'

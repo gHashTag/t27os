@@ -35,7 +35,9 @@ import { execFileSync } from "node:child_process";
 // -- Active backend (single) --
 const ACTIVE = {
     id: process.env.T27_LAGGER_ACTIVE_MODEL || "qwen/qwen3-4b-thinking-2507",
-    endpoint: "http://127.0.0.1:1234/v1",
+    endpoint: process.env.T27_LAGGER_UPSTREAM_URL
+        ? process.env.T27_LAGGER_UPSTREAM_URL.replace(/\/chat\/completions$/, "")
+        : "http://127.0.0.1:1234/v1",
     url: process.env.T27_LAGGER_UPSTREAM_URL || "http://127.0.0.1:1234/v1/chat/completions",
     max_tokens: Number(process.env.T27_LAGGER_MAX_TOKENS || 8192),
     temperature: 0,

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+; specs/t27-dsh-bridge.t27 -- decision logic for the Telegram->DSH bridge.
+; The bridge runs a headless DSH agent (T27 Ladder + GODMODE overlay) on the
+; Mac and is reached from the VPS Telegram bot over a loopback-only SSH tunnel.
+; This spec holds the PURE decision logic (validation, answer clamping, retry
+; policy). It is lowered to C by `t27c gen-c`; the HTTP listener and the DSH
+; subprocess spawn are thin I/O glue around it (own-language-first: logic stays
+; in .t27, glue is capped). Kept scalar-only on purpose: gen-c lowers `str`
+; verbatim and has known string defects, so string assembly (the session id)
+; lives in the glue, not here.
+; phi^2 + 1/phi^2 = 3 | TRINITY
+
+module T27DshBridge;
+
+; Telegram per-message text limit (characters).
+pub const TG_MAX_LEN : usize = 4096;
+; Largest inbound message the bridge will forward to DSH.
+pub const MAX_IN_LEN : usize = 4096;
+; Headless DSH wall-clock budget for one turn, seconds.
+pub const DSH_TIMEOUT_SECS : usize = 300;
+; A turn is attempted at most this many times before giving up.
+pub const MAX_ATTEMPTS : usize = 2;
+
+; A message is runnable when non-empty and within the inbound bound.
+pub fn message_ok(len : usize) -> bool {
+    return len > 0 and len <= MAX_IN_LEN;
+}
+
+; Clamp an answer length to Telegram's per-message limit (chunking hint).
+pub fn clamp_len(len : usize) -> usize {
+    if len > TG_MAX_LEN {
+        return TG_MAX_LEN;
+    }
+    return len;
+}
+
+; Whether a failed turn is worth another attempt.
+pub fn may_retry(attempts : usize) -> bool {
+    return attempts < MAX_ATTEMPTS;
+}
+
+; Whether a DSH exit status counts as success (0 == completed).
+pub fn dsh_ok(exit_code : i64) -> bool {
+    return exit_code == 0;
+}
+
+test message_must_be_nonempty_and_bounded {
+    assert message_ok(0) == false;
+    assert message_ok(1) == true;
+    assert message_ok(MAX_IN_LEN) == true;
+    assert message_ok(MAX_IN_LEN + 1) == false;
+}
+
+test answer_is_clamped_to_telegram_limit {
+    assert clamp_len(0) == 0;
+    assert clamp_len(TG_MAX_LEN) == TG_MAX_LEN;
+    assert clamp_len(TG_MAX_LEN + 1) == TG_MAX_LEN;
+    assert clamp_len(TG_MAX_LEN * 3) == TG_MAX_LEN;
+}
+
+test retry_is_bounded {
+    assert may_retry(0) == true;
+    assert may_retry(MAX_ATTEMPTS - 1) == true;
+    assert may_retry(MAX_ATTEMPTS) == false;
+    assert may_retry(MAX_ATTEMPTS + 5) == false;
+}
+
+test only_zero_exit_is_success {
+    assert dsh_ok(0) == true;
+    assert dsh_ok(1) == false;
+    assert dsh_ok(-1) == false;
+}
