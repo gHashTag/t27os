@@ -1,0 +1,632 @@
+# The T27 OS lab executor (specs/os/lab.t27 is the contract; t27#11781 the migration).
+# Foreign file (.yml) under owner-approved-foreign, granted by the owner in session
+# on 2026-10-23 (this chat): "owner-approved-foreign". One dispatch = one run:
+# checkout Trinity-S-AI-DNA/t27 at the requested sha, build t27c, test-report the named
+# specs, publish the receipt into THIS repo's runs/ directory. No Railway anywhere.
+name: lab
+# re-registration touch 2026-10-23: the dispatch API cached the pre-trigger definition
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+    - cron: '7-59/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 't27 master sha to test; empty = the current master'
+        required: false
+        default: ''
+      challenge:
+        description: 'requester challenge; only its sha256 is published; empty = generated'
+        required: false
+        default: ''
+      specs:
+        description: 'space-separated spec paths; empty = the default core set'
+        required: false
+        default: 'specs/t27f/work_graph.t27 specs/queen/actors.t27 specs/t27f/export_video.t27 specs/t27f/frame_render.t27 specs/t27f/live_mode.t27 specs/t27f/hud.t27'
+      m6:
+        description: 'true = render the 900-frame export schedule and encode queen-live.mp4'
+        required: false
+        default: 'true'
+      wasm:
+        description: 'true = build the live closure scalar-plane wasm'
+        required: false
+        default: 'false'
+      seal:
+        description: 'true = reseal what drifted (tri seals drift --fix) and publish the changed seals beside the receipt'
+        required: false
+        default: 'false'
+      gen:
+        description: 'true = regenerate the tracked gen/rust and gen/c copies of the named specs and publish them beside the receipt'
+        required: false
+        default: 'false'
+      witness_json:
+        description: 'optional die witness (t27os#3, law specs/os/lab.t27): JSON with spec, entry, x, y, die_word, native, bitstream_sha256 and bit_exact true -- a crossing measured host-side on the AX7203 bench; shape-checked and embedded in the receipt as evidence about the second node'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  # one group per event: a queued die-witness dispatch must never be superseded
+  # by a newer schedule tick (observed 2026-10-25: run 40151417889 cancelled by
+  # the 01:42Z schedule run while QUEUED -- GitHub cancels older QUEUED runs in
+  # a group even with cancel-in-progress: false)
+  group: lab-run-${{ github.event }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    outputs:
+      resolved: ${{ steps.sha.outputs.resolved }}
+    timeout-minutes: 40
+    steps:
+      - name: check out this repo (receipt home)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: resolve the sha (accepts short; empty = master)
+        id: sha
+        run: |
+          # a full input never reaches the lookup; no full sha, no run (t27 specs/t27os/receipt_name.t27)
+          REF="${{ inputs.sha }}"
+          [ -z "$REF" ] && REF=master
+          if printf '%s' "$REF" | grep -qE '^[0-9a-f]{40}$'; then
+            FULL="$REF"
+          else
+            FULL=$(curl -s https://api.github.com/repos/Trinity-S-AI-DNA/t27/commits/$REF | jq -r .sha)
+          fi
+          if ! printf '%s' "$FULL" | grep -qE '^[0-9a-f]{40}$'; then
+            echo "refused: $REF resolved to $FULL, not a full sha"
+            exit 1
+          fi
+          echo "resolved=$FULL" >> "$GITHUB_OUTPUT"
+          echo "resolved: $FULL"
+
+      - name: check out t27 at the requested sha
+        uses: actions/checkout@v4
+        with:
+          repository: Trinity-S-AI-DNA/t27
+          ref: ${{ steps.sha.outputs.resolved }}
+          path: t27
+          persist-credentials: false
+
+      - name: install zig (test-report runs zig tests; the t27 CI's own recipe)
+        run: |
+          mkdir -p /tmp/zig
+          curl -fsSL "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz" | tar -xJ -C /tmp/zig --strip-components=1
+          echo "/tmp/zig" >> "$GITHUB_PATH"
+
+      - name: build t27c
+        run: |
+          cd t27
+          cargo build --release -p t27c
+          ./target/release/t27c --version | tee /tmp/t27c_version.txt
+
+      - name: test-report every named spec
+        shell: bash
+        run: |
+          cd t27
+          mkdir -p /tmp/out
+          i=0
+          # the law (t27 specs/t27os/receipt_name.t27): the input list when it names at least one path,
+          # else the default core set; a run whose list is still empty is refused, never a receipt
+          # that verified nothing
+          SPECS="${{ inputs.specs }}"
+          if printf '%s' "$SPECS" | grep -qE '\S'; then :; else
+            SPECS='specs/t27f/work_graph.t27 specs/queen/actors.t27 specs/t27f/export_video.t27 specs/t27f/frame_render.t27 specs/t27f/live_mode.t27 specs/t27f/hud.t27'
+          fi
+          for spec in $SPECS; do
+            i=$((i+1))
+            ./target/release/t27c test-report "$spec" > /tmp/out/report_$i.txt 2>&1 || echo "$spec|test-report exited non-zero" >> /tmp/out/failed.txt
+            tests=$(grep -E '^  tests' /tmp/out/report_$i.txt | awk '{print $2}' || true)
+            pass=$(grep -E '^  pass'  /tmp/out/report_$i.txt | awk '{print $2}' || true)
+            fail=$(grep -E '^  FAIL' /tmp/out/report_$i.txt | awk '{print $2}' || true)
+            vac=$(grep -E 'vacuous passes' /tmp/out/report_$i.txt | awk '{print $3}' || true)
+            blocked=$(grep -c BLOCKED /tmp/out/report_$i.txt || true)
+            echo "${spec}|tests=${tests:-NA}|pass=${pass:-NA}|FAIL=${fail:-NA}|vacuous=${vac:-NA}|blocked=${blocked}" >> /tmp/out/summary.txt
+          done
+          cat /tmp/out/summary.txt
+
+      - name: seal leg -- reseal what drifted with the lab's own t27c (t27#11840)
+        if: inputs.seal == 'true'
+        shell: bash
+        run: |
+          set -e
+          sha=${{ steps.sha.outputs.resolved }}
+          out="$GITHUB_WORKSPACE/runs/$sha.seals"
+          mkdir -p "$out"
+          cd t27
+          cargo build --release -p tri
+          ./target/release/tri seals drift --fix 2>&1 | tee "$out/drift.txt"
+          git ls-files -z -m -o --exclude-standard -- .trinity/seals | xargs -0 -r cp -t "$out"
+          git ls-files -m -o --exclude-standard -- .trinity/seals > "$out/CHANGED.txt"
+          wc -l < "$out/CHANGED.txt"
+
+      - name: gen leg -- regenerate the tracked gen/ copies of the named specs (L2 GENERATION, t27#11840)
+        if: inputs.gen == 'true'
+        shell: bash
+        run: |
+          sha=${{ steps.sha.outputs.resolved }}
+          out="$GITHUB_WORKSPACE/runs/$sha.gen"
+          mkdir -p "$out"
+          cd t27
+          for spec in ${{ inputs.specs }}; do
+            rel=${spec#specs/}; rel=${rel%.t27}
+            for pair in "rust:gen/rust/$rel.rs" "c:gen/c/$rel.c"; do
+              path=${pair#*:}
+              git ls-files --error-unmatch "$path" >/dev/null 2>&1 || continue
+              mkdir -p "$out/$(dirname "$path")"
+              ./target/release/t27c gen-${pair%%:*} "$spec" > "$out/$path" || { echo "$path|gen-${pair%%:*} exited non-zero" >> "$out/FAILED.txt"; continue; }
+              cmp -s "$out/$path" "$path" && echo "$path|same" >> "$out/LIST.txt" || echo "$path|changed" >> "$out/LIST.txt"
+            done
+          done
+          touch "$out/LIST.txt"; cat "$out/LIST.txt"
+
+      - name: check the encoder plumbing (M6 -- export_video encodes on the lab; distro ffmpeg first, static build as fallback, never fatal -- t27os#10)
+        shell: bash
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -version | head -1 | tee /tmp/ffmpeg.txt
+          else
+            curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C /tmp || echo "ffmpeg: the static CDN failed; the receipt keeps the distro-absent state"
+            FFMPEG_DIR=$(ls -d /tmp/ffmpeg-*static 2>/dev/null | head -1)
+            if [ -n "$FFMPEG_DIR" ]; then
+              echo "$FFMPEG_DIR" >> "$GITHUB_PATH"
+              export PATH="$FFMPEG_DIR:$PATH"
+            fi
+            if command -v ffmpeg >/dev/null 2>&1; then
+              ffmpeg -version | head -1 | tee /tmp/ffmpeg.txt
+            else
+              echo "ffmpeg absent (receipt stays truthful, M6 encode will fail visibly)" | tee /tmp/ffmpeg.txt
+            fi
+          fi
+
+      - name: M6 -- render the 900-frame schedule and encode queen-live.mp4
+        if: inputs.m6 == 'true'
+        shell: bash
+        run: |
+          set -e
+          cd t27
+          mkdir -p /tmp/m6
+          ./target/release/t27c gen specs/t27f/frame_render.t27 > /tmp/m6/frame_render.zig
+          cat > /tmp/m6/main.zig <<'ZIG'
+          const std = @import("std");
+          const fr = @import("frame_render.zig");
+
+          pub fn main() !void {
+              const alloc = std.heap.page_allocator;
+              var threaded: std.Io.Threaded = .init(alloc, .{});
+              const io = threaded.io();
+              const w: u32 = 1920;
+              const h: u32 = 1080;
+              const len = fr.ppm_len(w, h);
+              const dst = try alloc.alloc(u8, len);
+              var dir = std.Io.Dir.cwd();
+              var file = try dir.createFile(io, "queen_frames.ppm", .{});
+              defer file.close(io);
+              var wbuf: [65536]u8 = undefined;
+              var writer = file.writer(io, &wbuf);
+              var k: u32 = 0;
+              while (k < 900) : (k += 1) {
+                  const rc = fr.frame_bytes(dst, 0, w, h, k);
+                  if (rc != fr.FRAME_OK) return error.RenderFailed;
+                  try writer.interface.writeAll(dst[0..len]);
+              }
+              try writer.interface.flush();
+          }
+          ZIG
+          cd /tmp/m6
+          # the heredoc carried the block-scalar indent; strip exactly 10 leading spaces
+          sed -i 's/^          //' main.zig
+          zig build-exe main.zig -O ReleaseFast
+          # measured on this host (t27os#3 task 4): the render rate of the 900-frame loop
+          t0=$(date +%s%N); ./main queen_frames.ppm 900; t1=$(date +%s%N)
+          awk -v a="$t0" -v b="$t1" 'BEGIN{printf "render: %.2f fps, %.2f ms/frame avg over 900 frames (t27c gen frame_render.t27 -> zig ReleaseFast, whole loop clocked)\n", 900*1e9/(b-a), (b-a)/900/1e6}' | tee /tmp/render_stats.txt
+          ffmpeg -y -loglevel error -f image2pipe -framerate 30 -vcodec ppm -i queen_frames.ppm -c:v libx264 -pix_fmt yuv420p queen-live.mp4
+          sha256sum queen-live.mp4 | tee queen-live.mp4.sha256
+          ls -la queen-live.mp4
+          mkdir -p "$GITHUB_WORKSPACE/runs"
+          printf '%s' "$CH" > "$GITHUB_WORKSPACE/runs/$file.challenge"
+          cp queen-live.mp4 "$GITHUB_WORKSPACE/runs/queen-live.mp4"
+          cp queen-live.mp4.sha256 "$GITHUB_WORKSPACE/runs/queen-live.mp4.sha256"
+          cp /tmp/render_stats.txt "$GITHUB_WORKSPACE/runs/render_stats.txt"
+
+      - name: wasm -- build the live closure's scalar plane
+        if: inputs.wasm == 'true'
+        shell: bash
+        run: |
+          set -e
+          cd t27
+          mkdir -p /tmp/wasm
+          for spec in work_graph scene display_list motion hud live_mode live_stream; do
+            ./target/release/t27c gen specs/t27f/$spec.t27 > /tmp/wasm/$spec.zig
+          done
+          cat > /tmp/wasm/export_live.zig <<'ZIG'
+          // Hand glue for the T27F Live closure: the comptime walk exports every scalar pub fn
+          // of the seven generated modules under its own name (C convention). The struct-path
+          // (live_frame's pointers) is the v2 gx_ glue. Pattern: t27-mcp wasm/export.zig.
+          const L = @import("live_mode.zig");
+          const S = @import("scene.zig");
+          const D = @import("display_list.zig");
+          const M = @import("motion.zig");
+          const H = @import("hud.zig");
+          const LS = @import("live_stream.zig");
+          const W = @import("work_graph.zig");
+
+          const mods = .{ W, L, S, D, M, H, LS };
+
+          fn seen(comptime i: usize, comptime name: []const u8) bool {
+              inline for (mods, 0..) |m, k| if (k < i and @hasDecl(m, name)) return true;
+              return false;
+          }
+
+          fn scalar(comptime T: type) bool {
+              return switch (@typeInfo(T)) {
+                  .int, .bool => true,
+                  else => false,
+              };
+          }
+
+          fn C(comptime f: anytype) type {
+              const I = @typeInfo(@TypeOf(f)).@"fn";
+              const P = I.params;
+              const R = I.return_type.?;
+              return switch (P.len) {
+                  0 => struct { fn c() callconv(.c) R { return f(); } },
+                  1 => struct { fn c(a: P[0].type.?) callconv(.c) R { return f(a); } },
+                  2 => struct { fn c(a: P[0].type.?, b: P[1].type.?) callconv(.c) R { return f(a, b); } },
+                  3 => struct { fn c(a: P[0].type.?, b: P[1].type.?, d: P[2].type.?) callconv(.c) R { return f(a, b, d); } },
+                  4 => struct { fn c(a: P[0].type.?, b: P[1].type.?, d: P[2].type.?, e: P[3].type.?) callconv(.c) R { return f(a, b, d, e); } },
+                  5 => struct { fn c(a: P[0].type.?, b: P[1].type.?, d: P[2].type.?, e: P[3].type.?, g: P[4].type.?) callconv(.c) R { return f(a, b, d, e, g); } },
+                  else => @compileError("arity"),
+              };
+          }
+
+          comptime {
+              @setEvalBranchQuota(100000);
+              for (mods, 0..) |m, i| for (@typeInfo(m).@"struct".decls) |d| {
+                  if (seen(i, d.name)) continue;
+                  const v = @field(m, d.name);
+                  const T = @TypeOf(v);
+                  if (@typeInfo(T) != .@"fn") continue;
+                  const I = @typeInfo(T).@"fn";
+                  if (I.params.len > 5 or !scalar(I.return_type.?)) continue;
+                  var ok = true;
+                  for (I.params) |p| ok = ok and scalar(p.type.?);
+                  if (ok) @export(&C(v).c, .{ .name = d.name });
+              };
+          }
+          ZIG
+          cd /tmp/wasm
+          # the heredoc carried the block-scalar indent; strip exactly 10 leading spaces
+          sed -i 's/^          //' export_live.zig
+          zig build-exe export_live.zig -target wasm32-freestanding -fno-entry -rdynamic -O ReleaseSmall -femit-bin=t27f_live.wasm
+          sha256sum t27f_live.wasm | tee t27f_live.wasm.sha256
+          cp t27f_live.wasm "$GITHUB_WORKSPACE/runs/t27f_live.wasm"
+          cp t27f_live.wasm.sha256 "$GITHUB_WORKSPACE/runs/t27f_live.wasm.sha256"
+
+      # The die witness (t27os#3): the runner CANNOT touch the board, so a witness spec's
+      # crossing of the AX7203 die is measured HOST-side (the owner's bench) and handed to
+      # this run as witness_json. This step validates the SHAPE against specs/os/lab.t27's
+      # witness_shape law -- the seven data fields present and well-formed, bit_exact
+      # exactly true, a FULL 64-hex bitstream digest -- and stages the fragment. A witness
+      # that fails any of this fails the run BEFORE the receipt is written: no half-witness
+      # can land. What the runner embeds is EVIDENCE ABOUT the second node; the runner did
+      # not verify the die run, and the note quoted into the receipt says exactly that.
+      - name: die witness -- shape-check a host-measured crossing (t27os#3)
+        if: inputs.witness_json != ''
+        shell: bash
+        env:
+          WITNESS: ${{ inputs.witness_json }}
+        run: |
+          set -e
+          printf '%s' "$WITNESS" > /tmp/witness.in.json
+          cat > /tmp/witness_check.py <<'PY'
+          import json, re, sys
+          def err(msg):
+              print("::error::die witness rejected: " + msg + " (specs/os/lab.t27, witness_shape)")
+              sys.exit(1)
+          try:
+              w = json.load(open("/tmp/witness.in.json"))
+          except Exception as e:
+              err("not valid JSON: " + str(e))
+          if not isinstance(w, dict):
+              err("not a JSON object")
+          DATA = ["spec", "entry", "x", "y", "die_word", "native", "bitstream_sha256"]
+          for k in DATA:
+              if k not in w:
+                  err("missing field " + k)
+          for k in ("spec", "entry", "die_word", "bitstream_sha256"):
+              if not (isinstance(w[k], str) and len(w[k]) > 0):
+                  err("field " + k + " must be a non-empty string")
+          for k in ("x", "y", "native"):
+              if isinstance(w[k], bool) or not isinstance(w[k], int):
+                  err("field " + k + " must be an integer")
+          if not re.fullmatch(r"[0-9a-f]{1,6}", w["die_word"]):
+              err("die_word must be 1..6 lowercase hex (the 24-bit word the wire answered)")
+          if not re.fullmatch(r"[0-9a-f]{64}", w["bitstream_sha256"]):
+              err("bitstream_sha256 must be a full 64-hex digest, never a truncation")
+          if w.get("bit_exact") is not True:
+              err("bit_exact must be exactly true; a crossing that was not bit-exact is not evidence")
+          law = open("specs/os/lab.t27").read()
+          m = re.search(r'WITNESS_NOTE : str = "([^"]*)"', law)
+          if not m:
+              err("specs/os/lab.t27 carries no WITNESS_NOTE; the receipt cannot quote the law")
+          out = {"die_witness": {k: w[k] for k in DATA + ["bit_exact"]},
+                 "die_witness_note": m.group(1)}
+          with open("/tmp/witness.frag.json", "w") as f:
+              json.dump(out, f, indent=2)
+          print("die witness staged: 7 data fields, bit_exact true; note quoted from specs/os/lab.t27")
+          PY
+          # the heredoc carried the block-scalar indent; strip exactly 10 leading spaces
+          sed -i 's/^          //' /tmp/witness_check.py
+          python3 /tmp/witness_check.py
+
+      - name: write the receipt
+        shell: bash
+        run: |
+          set -e
+          mkdir -p runs
+          CH="${{ inputs.challenge }}"
+          [ -z "$CH" ] && CH="scheduled-$GITHUB_RUN_ID"
+          c8=$(printf '%s' "$CH" | sha256sum | cut -c1-8)
+          chash=$(printf '%s' "$CH" | sha256sum | cut -d' ' -f1)
+          stamp=$(cd t27 && git rev-parse HEAD)
+          file="runs/${{ steps.sha.outputs.resolved }}.${c8}.json"
+          {
+            echo '{'
+            echo "  \"sha\": \"${{ steps.sha.outputs.resolved }}\","
+            echo "  \"challenge_sha256\": \"$chash\","
+            echo "  \"t27c_build_stamp\": \"$stamp\","
+            echo "  \"t27c_version\": \"$(cat /tmp/t27c_version.txt | tr '\n' ' ' | sed 's/"/\\"/g')\","
+            echo "  \"ffmpeg\": \"$(cat /tmp/ffmpeg.txt | sed 's/"/\\"/g')\","
+            echo "  \"utc\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
+            echo '  "specs": ['
+            first=1
+            while IFS='|' read -r spec tests pass fail vac blocked; do
+              [ $first -eq 0 ] && echo ','
+              first=0
+              echo "    {\"spec\": \"$spec\", \"tests\": \"$tests\", \"pass\": \"$pass\", \"FAIL\": \"$fail\", \"vacuous\": \"$vac\", \"blocked\": \"$blocked\"}"
+            done < /tmp/out/summary.txt
+            echo ''
+            echo '  ]'
+            echo '}'
+          } > "$file"
+          # the die witness, when one was staged: merged as a dict AFTER the receipt is
+          # written, so the result is valid JSON by construction (t27os#3). The note the
+          # runner quotes beside it comes verbatim from specs/os/lab.t27 WITNESS_NOTE.
+          if [ -f /tmp/witness.frag.json ]; then
+            python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); r.update(json.load(open(sys.argv[2]))); json.dump(r,open(sys.argv[1],"w"),indent=2)' "$file" /tmp/witness.frag.json
+          fi
+          cp /tmp/out/summary.txt "runs/${{ steps.sha.outputs.resolved }}.${c8}.summary.txt"
+          cat "$file"
+
+      - name: the typed result section (t27 specs/t27os/receipt_result.t27)
+        shell: bash
+        run: |
+          # integer rows and one branchable ok (t27os#18); a row with a non-integer count is not reported
+          sha=${{ steps.sha.outputs.resolved }}
+          file=$(git ls-files -o --exclude-standard -- "runs/$sha.*.json" | head -1)
+          [ -n "$file" ] || { echo "::error::no receipt to type"; exit 1; }
+          set -- ${{ inputs.specs }}
+          asked=$#
+          reported=0; fail=0; vac=0; blocked=0; bad=0; rows=""
+          while IFS='|' read -r spec t p f v b; do
+            t=${t#tests=}; p=${p#pass=}; f=${f#FAIL=}; v=${v#vacuous=}; b=${b#blocked=}
+            typed=1
+            for n in "$t" "$p" "$f" "$v" "$b"; do case "$n" in ''|*[!0-9]*) typed=0;; esac; done
+            [ $typed -eq 1 ] || continue
+            [ $((p + f)) -eq "$t" ] && [ "$v" -le "$t" ] || bad=$((bad + 1))
+            reported=$((reported + 1)); fail=$((fail + f)); vac=$((vac + v)); blocked=$((blocked + b))
+            rows="$rows${rows:+, }$(printf '{"spec": "%s", "tests": %d, "pass": %d, "fail": %d, "vacuous": %d, "blocked": %d}' "$spec" "$t" "$p" "$f" "$v" "$b")"
+          done < /tmp/out/summary.txt
+          ok=false
+          [ "$asked" -gt 0 ] && [ "$reported" -eq "$asked" ] && [ $((bad + fail + vac + blocked)) -eq 0 ] && ok=true
+          sed -i '$d' "$file"
+          { printf '  ,"result": {"specs": [%s], "ok": %s, "asked": %d, "reported": %d}' "$rows" "$ok" "$asked" "$reported"; echo; echo '}'; } >> "$file"
+          cat "$file"
+
+      - name: the disclosure footer (t27 specs/t27os/disclosure_scan.t27)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # five footer lines under the published summary, so its numbers are covered (t27os#20)
+          sha=${{ steps.sha.outputs.resolved }}
+          sum=$(git ls-files -o --exclude-standard -- "runs/$sha.*.summary.txt" | head -1)
+          [ -n "$sum" ] || { echo "::error::no summary to foot"; exit 1; }
+          t0=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq .run_started_at)
+          [ -n "$t0" ] || { echo "::error::no run start time; cost cannot be measured"; exit 1; }
+          secs=$(( $(date -u +%s) - $(date -u -d "$t0" +%s) ))
+          {
+            echo "reader: $(head -1 /tmp/t27c_version.txt) built from t27 $sha; specs ${{ inputs.specs }}"
+            echo "judge: t27c test-report; vacuous and blocked are counted, never passed (t27os#13)"
+            echo "n: n=1 run; no confidence interval"
+            echo "cost: $secs s wall-clock on one GitHub runner (lab run ${{ github.run_id }})"
+            echo "repro: gh workflow run lab.yml --repo ${{ github.repository }} -f sha=$sha -f challenge=<fresh hex> -f specs=\"${{ inputs.specs }}\""
+          } >> "$sum"
+          cat "$sum"
+
+      - name: the disclosure backfill -- foot the summaries published before the footer step (t27 specs/t27os/disclosure_scan.t27)
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # a bare summary is footed from its own receipt and the one lab run whose window holds its utc (t27os#20)
+          gh api --paginate "repos/${{ github.repository }}/actions/workflows/lab.yml/runs?per_page=100" --jq '.workflow_runs[] | (.id|tostring) + " " + .run_started_at + " " + .updated_at' > /tmp/lab_runs.txt
+          for sum in runs/*.summary.txt; do
+            grep -q '^repro: ' "$sum" && continue
+            rcpt="${sum%.summary.txt}.json"
+            utc=$(jq -r '.utc // empty' "$rcpt" || true)
+            sha=$(jq -r '.sha // empty' "$rcpt" || true)
+            ver=$(jq -r '.t27c_version // empty' "$rcpt" || true)
+            [ -n "$utc" ] && [ -n "$sha" ] && [ -n "$ver" ] || { echo "$sum: receipt lacks utc, sha or t27c_version; left bare"; continue; }
+            m=$(awk -v u="$utc" '$2 <= u && u <= $3' /tmp/lab_runs.txt)
+            c=$(printf '%s' "$m" | grep -c . || true)
+            if [ "$c" -gt 1 ]; then
+              ch=$(jq -r '.challenge_sha256 // empty' "$rcpt" || true)
+              : > /tmp/match.txt
+              if [ -n "$ch" ]; then
+                while read -r id t0 t1; do
+                  gh run view "$id" --repo ${{ github.repository }} --log > /tmp/run.log 2>/dev/null || continue
+                  if grep -q "resolved: $sha" /tmp/run.log && grep -q "$ch" /tmp/run.log; then echo "$id $t0 $t1" >> /tmp/match.txt; fi
+                done <<< "$m"
+              fi
+              m=$(cat /tmp/match.txt)
+              c=$(printf '%s' "$m" | grep -c . || true)
+              echo "$sum: utc $utc lies in several lab run windows; $c run logs hold sha $sha and its challenge"
+            fi
+            [ "$c" = 1 ] || { echo "$sum: utc $utc lies in $c lab run windows, not one; left bare"; continue; }
+            read -r id t0 t1 <<< "$m"
+            secs=$(( $(date -u -d "$t1" +%s) - $(date -u -d "$t0" +%s) ))
+            specs=$(cut -d '|' -f 1 "$sum" | grep '[.]t27$' | paste -sd ' ' - || true)
+            {
+              echo "reader: $ver built from t27 $sha; specs $specs"
+              echo "judge: t27c test-report; vacuous and blocked are counted, never passed (t27os#13)"
+              echo "n: n=1 run; no confidence interval"
+              echo "cost: $secs s wall-clock on one GitHub runner (lab run $id, whole run, read after the fact from its run record; t27os#20 backfill)"
+              echo "repro: gh workflow run lab.yml --repo ${{ github.repository }} -f sha=$sha -f challenge=<fresh hex> -f specs='$specs'"
+            } >> "$sum"
+            echo "footed $sum from lab run $id ($secs s)"
+          done
+
+      - name: the disclosure census -- which published numbers lack their footer (t27 specs/t27os/disclosure_scan.t27)
+        continue-on-error: true
+        shell: bash
+        run: |
+          # one test per published document; a failing test names a document with an unfooted number (t27os#20)
+          gen=specs/t27os/disclosure_census_gen.t27
+          q() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' "$1" | awk '{printf "%s\\n", $0}'; }
+          {
+            echo "module T27osDisclosureCensusGen;"
+            echo "use t27os::disclosure_scan::doc_verdict;"
+            echo "use t27os::disclosure::COV_ALL;"
+            i=0
+            for f in README.md runs/*.summary.txt; do
+              i=$((i+1))
+              id=$(basename "$f" | tr -c 'A-Za-z0-9\n' '_')
+              echo "pub const D$i : str = \"$(q "$f")\";"
+              echo "test doc_${i}_$id { assert doc_verdict(D$i, D$i.len) == COV_ALL; }"
+            done
+          } > "t27/$gen"
+          (cd t27 && ./target/release/t27c test-report "$gen") > /tmp/census.txt 2>&1 || true
+          cat /tmp/census.txt
+          { echo "## disclosure census ($i documents)"; echo; echo '```'; cat /tmp/census.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: publish the receipt
+        shell: bash
+        run: |
+          # the receipt home is master, whatever ref was dispatched (t27 specs/t27os/lab_publish.t27)
+          git config user.name "t27os-lab"
+          git config user.email "admin@t27.ai"
+          git add runs/
+          git commit -q -m "lab receipt (staging)"
+          rcpt=$(git rev-parse HEAD)
+          for attempt in 1 2 3; do
+            git fetch origin master
+            git checkout -q -f -B receipt origin/master
+            git diff --name-only --diff-filter=AM "$rcpt~1" "$rcpt" -- runs/ | xargs git checkout "$rcpt" --
+            git commit -q -m "lab receipt: t27@${{ steps.sha.outputs.resolved }} challenge-sha256-published"
+            git push origin HEAD:master && exit 0
+            sleep 5
+          done
+          exit 1
+
+      # The verdict gate (t27os#9): a named spec that is BLOCKED, FAIL or NA fails the run,
+      # after the receipt landed, so the evidence never disappears again.
+      - name: gate -- a named spec that is BLOCKED, FAIL or NA fails the run (receipt already published)
+        if: always()
+        shell: bash
+        run: |
+          { [ -s /tmp/out/summary.txt ] || { echo "::error::no test summary produced; a run without results is not a pass"; exit 1; }
+            BAD=$(grep -E '\|FAIL=([1-9]|NA)\||\|blocked=([1-9]|NA)' /tmp/out/summary.txt || true
+                  [ -s /tmp/out/failed.txt ] && grep -E . /tmp/out/failed.txt || true)
+            if [ -n "$BAD" ]; then echo "::error::regression rows above (BLOCKED, FAIL or non-zero test-report exit)"; echo "$BAD"; exit 1; fi
+            echo "gate: every named spec passed (FAIL=0, blocked=0)"; }
+
+      # The closure watch (t27 specs/crons/t27-t27f-closure-lab.t27) names
+      # Trinity-S-AI-DNA/trinity#1717 as its ON_FAILURE issue; this step is that
+      # naming, gated to runs whose spec list touches t27f so core-set failures
+      # do not noise the page thread.
+      - name: a FAIL names the closure watch (trinity 1717)
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPECS: ${{ inputs.specs }}
+        run: |
+          case "$SPECS" in *t27f*) ;; *) echo "not a t27f run; no closure comment"; exit 0;; esac
+          SUM=/tmp/out/summary.txt
+          {
+            echo "T27 OS lab run FAILED for t27@${{ steps.sha.outputs.resolved }} (closure watch, t27 specs/crons/t27-t27f-closure-lab.t27)."
+            echo 'Failed specs, where the summary exists:'
+            echo '```'
+            grep -Ev '\|FAIL=0\|' "$SUM" 2>/dev/null | head -20 || echo '(no summary produced)'
+            echo '```'
+            echo "Run log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > /tmp/fail_comment.md
+          gh api repos/Trinity-S-AI-DNA/trinity/issues/1717/comments -F body=@/tmp/fail_comment.md || echo "comment failed; the run log above still names it"
+
+  t27b:
+    needs: run
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: check out this repo (receipt home)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: check out t27 at the sha the run job resolved
+        uses: actions/checkout@v4
+        with:
+          repository: Trinity-S-AI-DNA/t27
+          ref: ${{ needs.run.outputs.resolved }}
+          path: t27
+          persist-credentials: false
+      - name: t27b leg -- test every named spec natively on arm64 (t27#11889)
+        shell: bash
+        env:
+          SPECS: ${{ inputs.specs }}
+        run: |
+          set -f
+          sha=${{ needs.run.outputs.resolved }}
+          out="$GITHUB_WORKSPACE/runs/$sha.t27b.txt"
+          mkdir -p "$GITHUB_WORKSPACE/runs"
+          : > "$out"
+          cd t27
+          cargo build --release -p t27b
+          for spec in $SPECS; do
+            ./target/release/t27b test "$spec" --check > /tmp/b.txt 2>&1 || true
+            set -- $(grep -E 'passed, [0-9]+ failed, [0-9]+ total$' /tmp/b.txt | tail -1 | awk '{print $(NF-5), $(NF-3), $(NF-1)}')
+            asserts=$(grep -E ': runtime asserts ' /tmp/b.txt | tail -1 | awk '{print $NF}' || true)
+            vac=0
+            if [ "$asserts" = "0" ]; then vac=1; fi
+            echo "${spec}|leg=t27b|tests=${3:-NA}|pass=${1:-NA}|FAIL=${2:-NA}|vacuous=${vac}|asserts=${asserts:-NA}" >> "$out"
+            if [ -z "${3:-}" ]; then echo "--- ${spec}: t27b gave no count; its last 20 lines:"; tail -n 20 /tmp/b.txt; fi
+          done
+          cat "$out"
+      - name: publish the t27b leg beside the receipt
+        shell: bash
+        run: |
+          # the receipt home is master, whatever ref was dispatched (t27 specs/t27os/lab_publish.t27)
+          git config user.name "t27os lab"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add runs/*.t27b.txt
+          git diff --cached --quiet && exit 0
+          git commit -q -m "lab t27b leg (staging)"
+          rcpt=$(git rev-parse HEAD)
+          for i in 1 2 3; do
+            git fetch origin master
+            git checkout -q -f -B receipt origin/master
+            git checkout "$rcpt" -- runs/${{ needs.run.outputs.resolved }}.t27b.txt
+            git diff --cached --quiet && exit 0
+            git commit -q -m "lab: t27b leg for ${{ needs.run.outputs.resolved }}"
+            git push origin HEAD:master && exit 0
+            sleep 5
+          done
+          exit 1
